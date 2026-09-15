@@ -1,0 +1,57 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  phone     String?  @unique
+  clerkId   String   @unique
+  createdAt DateTime @default(now())
+
+  memberships        Membership[]
+  administeredGroups Group[]      @relation("GroupAdmin")
+}
+
+model Group {
+  id         String   @id @default(cuid())
+  name       String
+  adminId    String
+  inviteHash String   @unique
+  createdAt  DateTime @default(now())
+
+  admin       User         @relation("GroupAdmin", fields: [adminId], references: [id])
+  memberships Membership[]
+
+  @@index([adminId])
+}
+
+model Membership {
+  id       String    @id @default(cuid())
+  groupId  String
+  userId   String
+  role     GroupRole @default(MEMBER)
+  joinedAt DateTime  @default(now())
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@index([userId])
+  @@index([groupId])
+}
+
+enum GroupRole {
+  ADMIN
+  MEMBER
+}
