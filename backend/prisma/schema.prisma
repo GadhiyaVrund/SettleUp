@@ -1,0 +1,143 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum GroupRole {
+  ADMIN
+  MEMBER
+}
+
+enum TransactionType {
+  EXPENSE
+  SETTLEMENT
+}
+
+enum NotificationType {
+  GROUP_INVITE
+  GROUP_REQUEST
+  SETTLEMENT
+  DEBT_UPDATE
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  phone     String?  @unique
+  clerkId   String   @unique
+  createdAt DateTime @default(now())
+
+  memberships Membership[]
+
+  administeredGroups Group[] @relation("GroupAdmin")
+
+  expenses Expense[]
+
+  debtorTransactions   Transaction[] @relation("DebtorTransactions")
+  creditorTransactions Transaction[] @relation("CreditorTransactions")
+
+  debtorCurrentDebts   CurrentDebt[] @relation("DebtorCurrentDebts")
+  creditorCurrentDebts CurrentDebt[] @relation("CreditorCurrentDebts")
+
+  notifications Notification[]
+}
+
+model Group {
+  id         String   @id @default(cuid())
+  name       String
+  adminId    String
+  inviteHash String   @unique
+  createdAt  DateTime @default(now())
+
+  admin       User         @relation("GroupAdmin", fields: [adminId], references: [id])
+  memberships Membership[]
+}
+
+model Membership {
+  id       String    @id @default(cuid())
+  groupId  String
+  userId   String
+  role     GroupRole @default(MEMBER)
+  joinedAt DateTime  @default(now())
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@index([userId])
+  @@index([groupId])
+}
+
+model Expense {
+  id          String   @id @default(cuid())
+  userId      String
+  description String
+  totalAmount Decimal  @db.Decimal(12, 2)
+  expenseDate DateTime
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  transactions Transaction[]
+
+  @@index([userId, expenseDate])
+}
+
+model Transaction {
+  id         String          @id @default(cuid())
+  expenseId  String?
+  debtorId   String
+  creditorId String
+  amount     Decimal         @db.Decimal(12, 2)
+  type       TransactionType
+  createdAt  DateTime        @default(now())
+
+  expense Expense? @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+
+  debtor   User @relation("DebtorTransactions", fields: [debtorId], references: [id])
+  creditor User @relation("CreditorTransactions", fields: [creditorId], references: [id])
+
+  @@index([debtorId])
+  @@index([creditorId])
+  @@index([expenseId])
+  @@index([createdAt])
+}
+
+model CurrentDebt {
+  id         String   @id @default(cuid())
+  debtorId   String
+  creditorId String
+  amount     Decimal  @db.Decimal(12, 2)
+  updatedAt  DateTime @updatedAt
+
+  debtor   User @relation("DebtorCurrentDebts", fields: [debtorId], references: [id])
+  creditor User @relation("CreditorCurrentDebts", fields: [creditorId], references: [id])
+
+  @@unique([debtorId, creditorId])
+  @@index([debtorId])
+  @@index([creditorId])
+}
+
+model Notification {
+  id          String           @id @default(cuid())
+  userId      String
+  type        NotificationType
+  referenceId String?
+  message     String
+  isRead      Boolean          @default(false)
+  createdAt   DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@index([createdAt])
+}
