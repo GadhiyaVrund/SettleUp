@@ -15,5 +15,5 @@ dist/
 .claude
 .windsurf
 
-
+tests
 .DS_Store

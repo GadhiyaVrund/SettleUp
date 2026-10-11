@@ -1,50 +1,26 @@
-import type { Request, Response, NextFunction } from "express";
-import { clerkClient } from "@clerk/express";
+import type { NextFunction, Request, Response } from "express";
+import apiError from "../utils/apiError.js";
+import { prisma } from "../lib/prisma.js";
 
-import { prisma } from '../lib/prisma.js';
-import apiError  from "../utils/apiError.js";
-
-export const ensureAppUser = async (
-    req: Request,
-    res: Response,
-    next: NextFunction
+export const requireAppUser = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
 ) => {
-    const clerkId = res.locals.clerkUserId as string;
+  const userId = req.user?.id ?? req.userId;
 
-    const existingUser = await prisma.user.findUnique({
-        where: { clerkId },
-    });
+  if (!userId) {
+    return next(new apiError(401, "Authentication required"));
+  }
 
-    if (existingUser) {
-        res.locals.appUser = existingUser;
-        return next();
-    }
+  const existingUser = await prisma.user.findUnique({
+    where: { id: userId },
+  });
 
-    const clerkUser = await clerkClient.users.getUser(clerkId);
+  if (!existingUser) {
+    return next(new apiError(404, "Profile setup required"));
+  }
 
-    const primaryEmail = clerkUser.emailAddresses.find(
-        (email) => email.id === clerkUser.primaryEmailAddressId
-    )?.emailAddress;
-
-    if (!primaryEmail) {
-        throw new apiError(400, "A verified account email is required");
-    }
-
-    const primaryPhone = clerkUser.phoneNumbers.find(
-        (phone) => phone.id === clerkUser.primaryPhoneNumberId
-    )?.phoneNumber;
-
-    const appUser = await prisma.user.upsert({
-        where: { clerkId },
-        update: {},
-        create: {
-            clerkId,
-            email: primaryEmail,
-            phone: primaryPhone ?? null,
-        },
-    });
-
-    res.locals.appUser = appUser;
-
-    next();
+  res.locals.appUser = existingUser;
+  return next();
 };

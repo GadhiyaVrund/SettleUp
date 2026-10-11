@@ -1,25 +1,31 @@
-import type { Request, Response } from 'express';
-import apiError from '../utils/apiError.js';
-import apiResponse from '../utils/apiResponse.js';
-import { getUserById } from '../services/user.service.js';
-import { userValidator } from '../validators/user.validator.js';
+import type { Request, Response } from "express";
+import apiError from "../utils/apiError.js";
+import apiResponse from "../utils/apiResponse.js";
+import { getUserById } from "../services/user.service.js";
 
-const getUsebyID = async (req: Request, res: Response) => {
+const getCurrentUser = async (req: Request, res: Response) => {
+  const userId = req.user?.id ?? req.userId;
 
-    const userId = req.params.id;
-    const validationResult = userValidator.safeParse({ id: userId });
+  if (!userId) {
+    throw new apiError(401, "Authentication required");
+  }
 
-    if (!validationResult.success) {
-        throw new apiError(400, "Invalid user ID format");
-    }
+  const user = await getUserById(userId);
 
-    const { id } = validationResult.data;
-    const user = await getUserById(id);
+  if (!user) {
+    return res.status(404).json(
+      new apiResponse(404, "Profile setup required", { profileSetupRequired: true }),
+    );
+  }
 
-    if (!user) {
-        throw new apiError(404, 'User not found');
-    }
+  return res.status(200).json(
+    new apiResponse(200, "User profile retrieved successfully", user),
+  );
+};
 
-    return new apiResponse(200, 'User retrieved successfully', user);
-}
+const createProfile = async (_req: Request, _res: Response) => {
+  throw new apiError(410, "Profile creation is handled during registration");
+};
+
+export { createProfile, getCurrentUser };
 

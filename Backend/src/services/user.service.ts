@@ -1,16 +1,23 @@
-import { prisma } from '../lib/prisma.js';
+import { prisma } from "../lib/prisma.js";
 
-const getUserById = async (userId: string) => {
+const userProfileSelect = {
+  id: true,
+  name: true,
+  email: true,
+  phone: true,
+  createdAt: true,
+} as const;
 
-    const user = await prisma.user.findUnique({
-        where: {
-            id: userId,
-        },
-    });
-    return user;
-}
+const getUserById = async (userId: string) =>
+  prisma.user.findUnique({
+    where: { id: userId },
+    select: userProfileSelect,
+  });
 
+const getUserByEmail = async (email: string) =>
+  prisma.user.findUnique({
+    where: { email },
+    select: userProfileSelect,
+  });
 
-export {
-    getUserById
-}
+export { getUserByEmail, getUserById };

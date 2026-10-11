@@ -1,8 +1,6 @@
-import {z } from "zod";
+import { z } from "zod";
 
-export const userValidator = z.object({
-    id: z.string().trim().cuid({ message: "Invalid user ID format" }),
-    name: z.string().min(1, { message: "Name is required" }),
-    email: z.string().email({ message: "Invalid email address" }),
-    password: z.string().min(6, { message: "Password must be at least 6 characters long" }),
-});
+export const profileValidator = z.object({
+    email: z.string().trim().email({ message: "Invalid email address" }),
+    phone: z.string().trim().min(1, { message: "Phone cannot be empty" }).max(32).nullable().optional(),
+}).strict();

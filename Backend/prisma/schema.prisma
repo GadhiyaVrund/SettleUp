@@ -30,11 +30,12 @@ enum NotificationType {
 }
 
 model User {
-  id        String   @id @default(cuid())
-  email     String   @unique
-  phone     String?  @unique
-  clerkId   String   @unique
-  createdAt DateTime @default(now())
+  id           String   @id @default(cuid())
+  name         String?
+  email        String   @unique
+  phone        String?  @unique
+  passwordHash String?
+  createdAt    DateTime @default(now())
 
   memberships Membership[]
 
@@ -49,6 +50,7 @@ model User {
   creditorCurrentDebts CurrentDebt[] @relation("CreditorCurrentDebts")
 
   notifications Notification[]
+  refreshTokens RefreshToken[]
 }
 
 model Group {
@@ -140,4 +142,21 @@ model Notification {
 
   @@index([userId, isRead])
   @@index([createdAt])
+}
+
+model RefreshToken {
+  id             String    @id @default(cuid())
+  tokenHash      String    @unique
+  userId         String
+  familyId       String
+  expiresAt      DateTime
+  createdAt      DateTime  @default(now())
+  revokedAt      DateTime?
+  replacedByHash String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([familyId])
+  @@index([expiresAt])
 }
