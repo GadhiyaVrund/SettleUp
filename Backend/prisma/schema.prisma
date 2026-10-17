@@ -1,0 +1,473 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum GroupRole {
+  ADMIN
+  MEMBER
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELLED
+  EXPIRED
+}
+
+enum TransactionType {
+  EXPENSE
+  SETTLEMENT
+}
+
+enum NotificationType {
+  GROUP_INVITE
+  GROUP_REQUEST
+  SETTLEMENT
+  DEBT_UPDATE
+}
+
+enum ExpenseSplitMethod {
+  EQUAL
+  EXACT
+  PERCENTAGE
+  SHARES
+}
+
+enum SettlementStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  phone        String?  @unique
+  passwordHash String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships Membership[]
+  sessions    AuthSession[]
+
+  administeredGroups Group[] @relation("GroupAdmin")
+
+  expenses Expense[]
+  groupExpensesPaid    GroupExpense[] @relation("GroupExpensePayer")
+  groupExpensesCreated GroupExpense[] @relation("GroupExpenseCreator")
+  expenseShares        ExpenseShare[]
+  expenseRevisions     GroupExpenseRevision[] @relation("ExpenseRevisionEditor")
+  settlementsSent      Settlement[] @relation("SettlementSender")
+  settlementsReceived  Settlement[] @relation("SettlementReceiver")
+  settlementsReported  Settlement[] @relation("SettlementReporter")
+  settlementsConfirmed Settlement[] @relation("SettlementConfirmer")
+
+  debtorTransactions   Transaction[] @relation("DebtorTransactions")
+  creditorTransactions Transaction[] @relation("CreditorTransactions")
+
+  debtorCurrentDebts   CurrentDebt[] @relation("DebtorCurrentDebts")
+  creditorCurrentDebts CurrentDebt[] @relation("CreditorCurrentDebts")
+
+  notifications Notification[]
+  sentGroupInvitations GroupInvitation[] @relation("GroupInvitationSender")
+
+  personalCategories PersonalCategory[]
+  personalTransactions PersonalTransaction[]
+  personalBudgets PersonalBudget[]
+  personalRecurringRules PersonalRecurringRule[]
+  personalSavingsGoals PersonalSavingsGoal[]
+  personalTrackerSetting PersonalTrackerSetting?
+}
+
+enum PersonalTransactionKind {
+  EXPENSE
+  INCOME
+}
+
+enum PersonalBudgetPeriod {
+  MONTHLY
+  WEEKLY
+  YEARLY
+}
+
+enum PersonalRecurringFrequency {
+  WEEKLY
+  MONTHLY
+  YEARLY
+}
+
+enum PersonalRecurringStatus {
+  ACTIVE
+  PAUSED
+}
+
+model PersonalCategory {
+  id        String                 @id @default(cuid())
+  userId    String
+  name      String
+  kind      PersonalTransactionKind
+  icon      String                 @default("category")
+  color     String                 @default("#4255D4")
+  isDefault Boolean                @default(false)
+  archivedAt DateTime?
+  createdAt DateTime               @default(now())
+  updatedAt DateTime               @updatedAt
+
+  user         User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions PersonalTransaction[]
+  budgets      PersonalBudget[]
+  recurring    PersonalRecurringRule[]
+
+  @@unique([userId, kind, name])
+  @@index([userId, kind, archivedAt])
+}
+
+model PersonalTransaction {
+  id            String                  @id @default(cuid())
+  userId        String
+  categoryId    String?
+  recurringRuleId String?
+  occurrenceDate DateTime?
+  kind          PersonalTransactionKind
+  amountMinor   BigInt
+  currency      String
+  title         String
+  merchant      String?
+  paymentMethod String?
+  notes         String?
+  tags          String[]                @default([])
+  occurredAt    DateTime
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+
+  user          User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category      PersonalCategory?     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  recurringRule PersonalRecurringRule? @relation(fields: [recurringRuleId], references: [id], onDelete: SetNull)
+
+  @@unique([recurringRuleId, occurrenceDate])
+  @@index([userId, occurredAt])
+  @@index([userId, kind, occurredAt])
+  @@index([userId, currency, occurredAt])
+  @@index([userId, categoryId, occurredAt])
+}
+
+model PersonalBudget {
+  id         String               @id @default(cuid())
+  userId     String
+  categoryId String?
+  currency   String
+  amountMinor BigInt
+  period     PersonalBudgetPeriod @default(MONTHLY)
+  startDate  DateTime
+  endDate    DateTime?
+  createdAt  DateTime             @default(now())
+  updatedAt  DateTime             @updatedAt
+
+  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category PersonalCategory? @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@index([userId, currency, startDate, endDate])
+  @@index([userId, categoryId, startDate])
+}
+
+model PersonalRecurringRule {
+  id            String                    @id @default(cuid())
+  userId        String
+  categoryId    String?
+  title         String
+  amountMinor   BigInt
+  currency      String
+  kind          PersonalTransactionKind
+  frequency     PersonalRecurringFrequency
+  startDate     DateTime
+  endDate       DateTime?
+  nextOccurrence DateTime
+  status        PersonalRecurringStatus   @default(ACTIVE)
+  merchant      String?
+  paymentMethod String?
+  notes         String?
+  createdAt     DateTime                  @default(now())
+  updatedAt     DateTime                  @updatedAt
+
+  user         User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category     PersonalCategory?     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  transactions PersonalTransaction[]
+
+  @@index([userId, status, nextOccurrence])
+}
+
+model PersonalSavingsGoal {
+  id                String   @id @default(cuid())
+  userId            String
+  name              String
+  targetAmountMinor BigInt
+  currency          String
+  targetDate        DateTime?
+  archivedAt        DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user          User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contributions PersonalGoalContribution[]
+
+  @@index([userId, archivedAt, targetDate])
+}
+
+model PersonalGoalContribution {
+  id              String   @id @default(cuid())
+  goalId          String
+  amountMinor     BigInt
+  contributionDate DateTime
+  note            String?
+  createdAt       DateTime @default(now())
+
+  goal PersonalSavingsGoal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@index([goalId, contributionDate])
+}
+
+model PersonalTrackerSetting {
+  id                    String   @id @default(cuid())
+  userId                String   @unique
+  preferredCurrency     String   @default("INR")
+  defaultTransactionKind PersonalTransactionKind @default(EXPENSE)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AuthSession {
+  id                  String    @id @default(cuid())
+  userId              String
+  familyId            String
+  tokenHash           String    @unique
+  expiresAt           DateTime
+  createdAt           DateTime  @default(now())
+  lastUsedAt          DateTime  @default(now())
+  revokedAt           DateTime?
+  replacedByTokenHash String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@index([expiresAt])
+}
+
+model Group {
+  id         String   @id @default(cuid())
+  name       String
+  icon       String   @default("group")
+  currency   String   @default("INR")
+  description String?
+  adminId    String
+  inviteHash String   @unique
+  archivedAt DateTime?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  admin       User         @relation("GroupAdmin", fields: [adminId], references: [id])
+  memberships Membership[]
+  expenses    GroupExpense[]
+  settlements Settlement[]
+  invitations GroupInvitation[]
+}
+
+model GroupInvitation {
+  id        String           @id @default(cuid())
+  groupId   String
+  inviterId String
+  email     String
+  tokenHash String           @unique
+  status    InvitationStatus @default(PENDING)
+  expiresAt DateTime
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  group   Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  inviter User  @relation("GroupInvitationSender", fields: [inviterId], references: [id])
+
+  @@index([groupId, status])
+  @@index([email, status])
+}
+
+model Membership {
+  id       String    @id @default(cuid())
+  groupId  String
+  userId   String
+  role     GroupRole @default(MEMBER)
+  joinedAt DateTime  @default(now())
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@index([userId])
+  @@index([groupId])
+}
+
+model Expense {
+  id          String   @id @default(cuid())
+  userId      String
+  description String
+  totalAmount Decimal  @db.Decimal(12, 2)
+  expenseDate DateTime
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  transactions Transaction[]
+
+  @@index([userId, expenseDate])
+}
+
+// Exact, group-scoped expense records. The older Expense model remains mapped
+// to the legacy table until its Transaction history can be migrated safely.
+model GroupExpense {
+  id          String             @id @default(cuid())
+  groupId     String
+  payerId     String
+  createdById String
+  description String
+  category    String             @default("general")
+  notes       String?
+  totalMinor  BigInt
+  currency    String
+  splitMethod ExpenseSplitMethod
+  version     Int                @default(1)
+  createRequestId String?
+  expenseDate DateTime
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  group     Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  payer     User           @relation("GroupExpensePayer", fields: [payerId], references: [id])
+  createdBy User           @relation("GroupExpenseCreator", fields: [createdById], references: [id])
+  shares    ExpenseShare[]
+  revisions GroupExpenseRevision[]
+
+  @@index([groupId, expenseDate])
+  @@index([payerId])
+  @@index([createdById])
+  @@index([groupId, category, expenseDate])
+  @@unique([createdById, createRequestId])
+}
+
+model GroupExpenseRevision {
+  id          String   @id @default(cuid())
+  expenseId   String
+  changedById String
+  version     Int
+  snapshot    Json
+  createdAt   DateTime @default(now())
+
+  expense  GroupExpense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  changedBy User         @relation("ExpenseRevisionEditor", fields: [changedById], references: [id])
+
+  @@unique([expenseId, version])
+  @@index([expenseId, createdAt])
+  @@index([changedById])
+}
+
+model ExpenseShare {
+  id                    String  @id @default(cuid())
+  expenseId             String
+  userId                 String
+  owedMinor              BigInt
+  percentageBasisPoints  Int?
+  shareUnits             Int?
+
+  expense GroupExpense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  user    User         @relation(fields: [userId], references: [id])
+
+  @@unique([expenseId, userId])
+  @@index([userId])
+}
+
+model Settlement {
+  id            String           @id @default(cuid())
+  groupId       String
+  senderId      String
+  receiverId    String
+  reportedById  String
+  confirmedById String?
+  amountMinor   BigInt
+  currency      String
+  status        SettlementStatus @default(PENDING)
+  createdAt     DateTime         @default(now())
+  confirmedAt   DateTime?
+  cancelledAt   DateTime?
+
+  group       Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  sender      User  @relation("SettlementSender", fields: [senderId], references: [id])
+  receiver    User  @relation("SettlementReceiver", fields: [receiverId], references: [id])
+  reportedBy  User  @relation("SettlementReporter", fields: [reportedById], references: [id])
+  confirmedBy User? @relation("SettlementConfirmer", fields: [confirmedById], references: [id])
+
+  @@index([groupId, status, createdAt])
+  @@index([senderId])
+  @@index([receiverId])
+}
+
+model Transaction {
+  id         String          @id @default(cuid())
+  expenseId  String?
+  debtorId   String
+  creditorId String
+  amount     Decimal         @db.Decimal(12, 2)
+  type       TransactionType
+  createdAt  DateTime        @default(now())
+
+  expense Expense? @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+
+  debtor   User @relation("DebtorTransactions", fields: [debtorId], references: [id])
+  creditor User @relation("CreditorTransactions", fields: [creditorId], references: [id])
+
+  @@index([debtorId])
+  @@index([creditorId])
+  @@index([expenseId])
+  @@index([createdAt])
+}
+
+model CurrentDebt {
+  id         String   @id @default(cuid())
+  debtorId   String
+  creditorId String
+  amount     Decimal  @db.Decimal(12, 2)
+  updatedAt  DateTime @updatedAt
+
+  debtor   User @relation("DebtorCurrentDebts", fields: [debtorId], references: [id])
+  creditor User @relation("CreditorCurrentDebts", fields: [creditorId], references: [id])
+
+  @@unique([debtorId, creditorId])
+  @@index([debtorId])
+  @@index([creditorId])
+}
+
+model Notification {
+  id          String           @id @default(cuid())
+  userId      String
+  type        NotificationType
+  referenceId String?
+  message     String
+  isRead      Boolean          @default(false)
+  createdAt   DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@index([createdAt])
+}
